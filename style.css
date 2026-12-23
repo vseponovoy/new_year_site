@@ -48,6 +48,8 @@ body {
   width: 100%;
   height: 100%;
   pointer-events: none;
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 #snow-canvas {
@@ -58,7 +60,7 @@ body {
   z-index: 40;
 }
 
-/* Retro Paper Bunting Flags */
+/* Retro Paper Bunting Flags (static lightweight triangles, no per-frame filter repaints) */
 .bunting {
   position: fixed;
   top: 0;
@@ -71,6 +73,7 @@ body {
   padding: 0 6px;
   pointer-events: none;
   border-top: 3px solid var(--ink);
+  contain: strict;
 }
 
 .flag {
@@ -79,24 +82,12 @@ body {
   border-left: 11px solid transparent;
   border-right: 11px solid transparent;
   border-top: 18px solid var(--red);
-  filter: drop-shadow(0 2px 0 rgba(30, 26, 22, 0.55));
-  transform-origin: top center;
-  animation: flagSway 3.4s ease-in-out infinite alternate;
-}
-
-.flag:nth-child(even) {
-  animation-delay: 0.7s;
 }
 
 .f-red { border-top-color: var(--red); }
 .f-cream { border-top-color: var(--paper); }
 .f-gold { border-top-color: var(--gold); }
 .f-green { border-top-color: #2c8c62; }
-
-@keyframes flagSway {
-  0% { transform: rotate(-3deg); }
-  100% { transform: rotate(3deg); }
-}
 
 /* Top Bar */
 .top-bar {
@@ -229,10 +220,10 @@ body {
 .goat-svg {
   width: 108px;
   height: 108px;
-  filter: drop-shadow(3px 4px 0 rgba(30, 26, 22, 0.45));
   transform-origin: center bottom;
   animation: goatIdleBob 2.8s ease-in-out infinite;
   transition: transform 0.18s ease;
+  will-change: transform;
 }
 
 .goat-avatar-btn:active .goat-svg {
@@ -350,7 +341,7 @@ body {
   50% { transform: translateY(-7px) rotate(4deg); }
 }
 
-/* Comic Speech Bubble */
+/* Comic Speech Bubble (fixed minimum block + layout containment prevents page jank while typing) */
 .speech-bubble {
   position: relative;
   background: var(--paper-white);
@@ -358,10 +349,11 @@ body {
   padding: 10px 13px 11px;
   border: 3px solid var(--ink);
   box-shadow: var(--shadow-hard);
-  min-height: 84px;
+  min-height: 98px;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  contain: layout style;
 }
 
 .speech-bubble::before {
@@ -398,7 +390,7 @@ body {
 /* Screens */
 .screen {
   display: none;
-  animation: cardIn 0.34s ease-out;
+  animation: cardIn 0.18s ease-out;
 }
 
 .screen.active {
@@ -406,7 +398,7 @@ body {
 }
 
 @keyframes cardIn {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0.35; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -752,18 +744,20 @@ body {
   left: 0;
   font-size: 2.05rem;
   line-height: 1;
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 3px 0 rgba(30, 26, 22, 0.45));
+  transform: translate3d(-50%, -50%, 0);
   will-change: transform;
 }
 
-/* Falling Brother Sticker Obstacle */
+/* Falling Brother Sticker Obstacle (crisp badge border instead of expensive drop-shadow filter) */
 .fall-item.brother-item {
   width: 62px;
   height: 62px;
   display: grid;
   place-items: center;
-  filter: drop-shadow(0 0 4px rgba(200, 35, 51, 0.9)) drop-shadow(2px 3px 0 rgba(30, 26, 22, 0.65));
+  background: rgba(253, 246, 231, 0.92);
+  border: 2.5px solid var(--red);
+  border-radius: 12px;
+  padding: 2px;
 }
 
 .fall-item.brother-item img {

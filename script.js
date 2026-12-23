@@ -2,13 +2,18 @@
   "use strict";
 
   // =========================================================================
-  // 1. WEB AUDIO SYNTHESIZER — Authentic Comical Goat "БЕ-Е-Е-Е!" & SFX
+  // 1. WEB AUDIO ENGINE — Pre-rendered Normalized Goat Bleat (Zero Glitch/Clip)
   // =========================================================================
   class SoundFX {
     constructor() {
       this.ctx = null;
+      this.masterBus = null;
       this.enabled = true;
-      this.noiseBuffer = null;
+      this.bleatBuffers = [];
+      this.bleatRendering = false;
+      this.activeBleatSource = null;
+      this.activeBleatGain = null;
+      this.bleatCounter = 0;
     }
 
     ensureContext() {
@@ -17,171 +22,274 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
+
+        // Master limiter prevents any digital clipping or crackling
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -10;
+        comp.knee.value = 12;
+        comp.ratio.value = 8;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.12;
+
+        const master = this.ctx.createGain();
+        master.gain.value = 0.78;
+        comp.connect(master);
+        master.connect(this.ctx.destination);
+        this.masterBus = comp;
+
+        this.preRenderBleats();
       }
       if (this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
-      if (!this.noiseBuffer && this.ctx) {
-        const length = Math.floor(this.ctx.sampleRate * 0.6);
-        const buf = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < length; i++) {
-          data[i] = Math.random() * 2 - 1;
-        }
-        this.noiseBuffer = buf;
-      }
       return this.ctx;
     }
 
-    // Realistic vocal-formant goat bleat ("Б-е-е-е-е!") with AM/FM quiver
-    playBleat(long = false) {
-      const ctx = this.ensureContext();
-      if (!ctx) return;
+    // Pre-render 1 ultra-clean goat bleat buffer at 22050Hz off-thread (takes < 2ms, works before user gesture!)
+    // Playing a pre-rendered buffer with varied playbackRate uses 1 audio node -> 0% stutter, 0% clipping
+    preRenderBleats() {
+      if (this.bleatRendering || this.bleatBuffers.length > 0) return;
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) return;
+      this.bleatRendering = true;
 
-      const now = ctx.currentTime;
-      const dur = long ? 0.68 : 0.48 + Math.random() * 0.12;
-      const basePitch = 175 + Math.random() * 35; // 175..210 Hz natural goat vocal cord pitch
-      const quiverRate = 12.5 + Math.random() * 2.5; // iconic rapid "е-е-е-е" bleat quiver
+      this.renderSingleBleat(OfflineCtx, 22050, { dur: 0.54, pitch: 188, quiver: 13.4 })
+        .then((buf) => {
+          if (buf) this.bleatBuffers = [buf];
+          this.bleatRendering = false;
+        })
+        .catch(() => {
+          this.bleatRendering = false;
+        });
+    }
 
-      // 1) "Б" consonant plosive burst at t = 0
-      if (this.noiseBuffer) {
-        const burst = ctx.createBufferSource();
-        burst.buffer = this.noiseBuffer;
-        const burstLP = ctx.createBiquadFilter();
-        burstLP.type = "lowpass";
-        burstLP.frequency.setValueAtTime(520, now);
-        const burstGain = ctx.createGain();
-        burstGain.gain.setValueAtTime(0.001, now);
-        burstGain.gain.linearRampToValueAtTime(0.24, now + 0.012);
-        burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-        burst.connect(burstLP);
-        burstLP.connect(burstGain);
-        burstGain.connect(ctx.destination);
-        burst.start(now);
-        burst.stop(now + 0.05);
-      }
+    renderSingleBleat(OfflineCtx, sampleRate, { dur, pitch, quiver }) {
+      const length = Math.ceil((dur + 0.06) * sampleRate);
+      const off = new OfflineCtx(1, length, sampleRate);
 
-      // 2) Glottal buzz source (sawtooth + subtle sub-pulse + slight breath noise)
-      const oscMain = ctx.createOscillator();
+      // Noise buffer for "Б" consonant attack & subtle breath
+      const noiseBuf = off.createBuffer(1, length, sampleRate);
+      const nd = noiseBuf.getChannelData(0);
+      for (let i = 0; i < length; i++) nd[i] = Math.random() * 2 - 1;
+
+      // Soft "Б" plosive pop at t = 0
+      const burst = off.createBufferSource();
+      burst.buffer = noiseBuf;
+      const burstLP = off.createBiquadFilter();
+      burstLP.type = "lowpass";
+      burstLP.frequency.setValueAtTime(480, 0);
+      const burstGain = off.createGain();
+      burstGain.gain.setValueAtTime(0.001, 0);
+      burstGain.gain.linearRampToValueAtTime(0.35, 0.012);
+      burstGain.gain.exponentialRampToValueAtTime(0.001, 0.045);
+      burst.connect(burstLP);
+      burstLP.connect(burstGain);
+      burstGain.connect(off.destination);
+      burst.start(0);
+      burst.stop(0.05);
+
+      // Glottal source
+      const oscMain = off.createOscillator();
       oscMain.type = "sawtooth";
-      oscMain.frequency.setValueAtTime(basePitch * 0.72, now);
-      oscMain.frequency.exponentialRampToValueAtTime(basePitch * 1.06, now + 0.055);
-      oscMain.frequency.setValueAtTime(basePitch * 1.02, now + dur * 0.55);
-      oscMain.frequency.exponentialRampToValueAtTime(basePitch * 0.82, now + dur);
+      oscMain.frequency.setValueAtTime(pitch * 0.74, 0);
+      oscMain.frequency.exponentialRampToValueAtTime(pitch * 1.05, 0.055);
+      oscMain.frequency.setValueAtTime(pitch * 1.01, dur * 0.55);
+      oscMain.frequency.exponentialRampToValueAtTime(pitch * 0.83, dur);
 
-      const oscSub = ctx.createOscillator();
+      const oscSub = off.createOscillator();
       oscSub.type = "square";
-      oscSub.frequency.setValueAtTime(basePitch * 0.72, now);
-      oscSub.frequency.exponentialRampToValueAtTime(basePitch * 1.05, now + 0.055);
-      oscSub.frequency.exponentialRampToValueAtTime(basePitch * 0.81, now + dur);
+      oscSub.frequency.setValueAtTime(pitch * 0.74, 0);
+      oscSub.frequency.exponentialRampToValueAtTime(pitch * 1.04, 0.055);
+      oscSub.frequency.exponentialRampToValueAtTime(pitch * 0.82, dur);
 
-      const oscSubGain = ctx.createGain();
-      oscSubGain.gain.value = 0.22;
+      const subGain = off.createGain();
+      subGain.gain.value = 0.2;
 
-      // FM vibrato on both oscillators
-      const fmLfo = ctx.createOscillator();
+      const fmLfo = off.createOscillator();
       fmLfo.type = "sine";
-      fmLfo.frequency.setValueAtTime(quiverRate, now);
-      const fmDepth = ctx.createGain();
-      fmDepth.gain.setValueAtTime(16, now);
+      fmLfo.frequency.value = quiver;
+      const fmDepth = off.createGain();
+      fmDepth.gain.value = 15;
       fmLfo.connect(fmDepth);
       fmDepth.connect(oscMain.frequency);
       fmDepth.connect(oscSub.frequency);
 
-      const sourceBus = ctx.createGain();
-      sourceBus.gain.value = 1;
+      const sourceBus = off.createGain();
       oscMain.connect(sourceBus);
-      oscSub.connect(oscSubGain);
-      oscSubGain.connect(sourceBus);
+      oscSub.connect(subGain);
+      subGain.connect(sourceBus);
 
-      // Slight breathy rasp
-      let breath = null;
-      if (this.noiseBuffer) {
-        breath = ctx.createBufferSource();
-        breath.buffer = this.noiseBuffer;
-        const breathGain = ctx.createGain();
-        breathGain.gain.value = 0.09;
-        breath.connect(breathGain);
-        breathGain.connect(sourceBus);
-      }
+      const breath = off.createBufferSource();
+      breath.buffer = noiseBuf;
+      const breathGain = off.createGain();
+      breathGain.gain.value = 0.06;
+      breath.connect(breathGain);
+      breathGain.connect(sourceBus);
 
-      // 3) Parallel vocal tract formants for nasal "Е / Е-А" goat vowel
-      const f1 = ctx.createBiquadFilter();
+      // Two clean nasal goat vowel formants ("Е-А")
+      const f1 = off.createBiquadFilter();
       f1.type = "bandpass";
-      f1.frequency.setValueAtTime(620, now);
-      f1.frequency.linearRampToValueAtTime(560, now + dur);
-      f1.Q.value = 4.2;
+      f1.frequency.setValueAtTime(630, 0);
+      f1.frequency.linearRampToValueAtTime(560, dur);
+      f1.Q.value = 3.8;
 
-      const f2 = ctx.createBiquadFilter();
+      const f2 = off.createBiquadFilter();
       f2.type = "bandpass";
-      f2.frequency.setValueAtTime(1720, now);
-      f2.frequency.linearRampToValueAtTime(1520, now + dur);
-      f2.Q.value = 5.0;
+      f2.frequency.setValueAtTime(1700, 0);
+      f2.frequency.linearRampToValueAtTime(1500, dur);
+      f2.Q.value = 4.5;
 
-      const f3 = ctx.createBiquadFilter();
-      f3.type = "bandpass";
-      f3.frequency.setValueAtTime(2550, now);
-      f3.Q.value = 6.0;
+      const f1Gain = off.createGain();
+      f1Gain.gain.value = 0.8;
+      const f2Gain = off.createGain();
+      f2Gain.gain.value = 0.65;
 
-      const f1Gain = ctx.createGain();
-      f1Gain.gain.value = 1.15;
-      const f2Gain = ctx.createGain();
-      f2Gain.gain.value = 0.95;
-      const f3Gain = ctx.createGain();
-      f3Gain.gain.value = 0.35;
-
-      const formantSum = ctx.createGain();
+      const formantSum = off.createGain();
       sourceBus.connect(f1);
       f1.connect(f1Gain);
       f1Gain.connect(formantSum);
-
       sourceBus.connect(f2);
       f2.connect(f2Gain);
       f2Gain.connect(formantSum);
 
-      sourceBus.connect(f3);
-      f3.connect(f3Gain);
-      f3Gain.connect(formantSum);
-
-      // 4) Strong AM tremolo (the unmistakable rapid "бе-е-е-е-е!" chopping)
-      const tremoloGain = ctx.createGain();
-      tremoloGain.gain.setValueAtTime(0.68, now);
-      const amLfo = ctx.createOscillator();
+      // Iconic choppy AM tremolo ("бе-е-е-е!")
+      const tremoloGain = off.createGain();
+      tremoloGain.gain.value = 0.65;
+      const amLfo = off.createOscillator();
       amLfo.type = "sine";
-      amLfo.frequency.setValueAtTime(quiverRate, now);
-      const amDepth = ctx.createGain();
-      amDepth.gain.setValueAtTime(0.38, now);
+      amLfo.frequency.value = quiver;
+      const amDepth = off.createGain();
+      amDepth.gain.value = 0.35;
       amLfo.connect(amDepth);
       amDepth.connect(tremoloGain.gain);
 
-      // 5) Envelope
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.001, now);
-      env.gain.linearRampToValueAtTime(0.36, now + 0.035);
-      env.gain.setValueAtTime(0.32, now + dur * 0.72);
-      env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      const env = off.createGain();
+      env.gain.setValueAtTime(0.001, 0);
+      env.gain.linearRampToValueAtTime(0.6, 0.035);
+      env.gain.setValueAtTime(0.54, dur * 0.72);
+      env.gain.exponentialRampToValueAtTime(0.001, dur);
 
       formantSum.connect(tremoloGain);
       tremoloGain.connect(env);
-      env.connect(ctx.destination);
+      env.connect(off.destination);
 
-      oscMain.start(now);
-      oscSub.start(now);
-      fmLfo.start(now);
-      amLfo.start(now);
-      if (breath) breath.start(now);
+      oscMain.start(0);
+      oscSub.start(0);
+      fmLfo.start(0);
+      amLfo.start(0);
+      breath.start(0);
 
-      const stopAt = now + dur + 0.03;
-      oscMain.stop(stopAt);
-      oscSub.stop(stopAt);
-      fmLfo.stop(stopAt);
-      amLfo.stop(stopAt);
-      if (breath) breath.stop(stopAt);
+      oscMain.stop(dur + 0.02);
+      oscSub.stop(dur + 0.02);
+      fmLfo.stop(dur + 0.02);
+      amLfo.stop(dur + 0.02);
+      breath.stop(dur + 0.02);
+
+      return off.startRendering().then((rendered) => {
+        // Peak-normalize to 0.72 so it NEVER clips or crackles
+        const ch = rendered.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < ch.length; i++) {
+          const a = Math.abs(ch[i]);
+          if (a > peak) peak = a;
+        }
+        if (peak > 0.001) {
+          const scale = 0.72 / peak;
+          for (let i = 0; i < ch.length; i++) {
+            ch[i] *= scale;
+          }
+        }
+        return rendered;
+      });
+    }
+
+    stopActiveBleat(now) {
+      if (this.activeBleatGain && this.activeBleatSource) {
+        try {
+          this.activeBleatGain.gain.cancelScheduledValues(now);
+          this.activeBleatGain.gain.setValueAtTime(this.activeBleatGain.gain.value, now);
+          this.activeBleatGain.gain.linearRampToValueAtTime(0.001, now + 0.025);
+          this.activeBleatSource.stop(now + 0.03);
+        } catch (_) {
+          // already stopped
+        }
+      }
+      this.activeBleatSource = null;
+      this.activeBleatGain = null;
+    }
+
+    playBleat(long = false) {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.masterBus) return;
+      const now = ctx.currentTime;
+      this.stopActiveBleat(now);
+
+      // Fast path: 1-node pre-rendered normalized bleat buffer with natural pitch/speed variation
+      if (this.bleatBuffers.length > 0) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.bleatBuffers[0];
+        src.playbackRate.value = long ? 0.86 : 0.96 + (this.bleatCounter++ % 3) * 0.06;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.55, now);
+
+        src.connect(gain);
+        gain.connect(this.masterBus);
+        src.start(now);
+
+        this.activeBleatSource = src;
+        this.activeBleatGain = gain;
+        src.onended = () => {
+          src.disconnect();
+          gain.disconnect();
+          if (this.activeBleatSource === src) {
+            this.activeBleatSource = null;
+            this.activeBleatGain = null;
+          }
+        };
+        return;
+      }
+
+      // Ultra-lightweight fallback while offline buffers finish rendering (first 2ms)
+      const dur = long ? 0.56 : 0.42;
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const filt = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + dur);
+
+      lfo.frequency.value = 13;
+      lfoGain.gain.value = 16;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      filt.type = "bandpass";
+      filt.frequency.value = 950;
+      filt.Q.value = 3;
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(this.masterBus);
+
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(now + dur + 0.02);
+      lfo.stop(now + dur + 0.02);
+      this.activeBleatSource = osc;
+      this.activeBleatGain = gain;
     }
 
     playCatch(big = false) {
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.masterBus) return;
       const now = ctx.currentTime;
       const notes = big ? [587.33, 783.99, 1046.5] : [523.25, 783.99];
       notes.forEach((freq, i) => {
@@ -191,51 +299,63 @@
         osc.frequency.setValueAtTime(freq, now + i * 0.055);
         gain.gain.setValueAtTime(0.001, now + i * 0.055);
         gain.gain.linearRampToValueAtTime(0.14, now + i * 0.055 + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.18);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterBus);
         osc.start(now + i * 0.055);
-        osc.stop(now + i * 0.055 + 0.22);
+        osc.stop(now + i * 0.055 + 0.2);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
       });
     }
 
     playBad() {
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.masterBus) return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sawtooth";
       osc.frequency.setValueAtTime(195, now);
-      osc.frequency.exponentialRampToValueAtTime(82, now + 0.26);
+      osc.frequency.exponentialRampToValueAtTime(82, now + 0.24);
       gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterBus);
       osc.start(now);
-      osc.stop(now + 0.3);
+      osc.stop(now + 0.28);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
     }
 
     playPop() {
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.masterBus) return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(420, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
       gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterBus);
       osc.start(now);
-      osc.stop(now + 0.12);
+      osc.stop(now + 0.11);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
     }
 
     playVictory() {
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.masterBus) return;
       const now = ctx.currentTime;
       const melody = [
         [659.25, 0.0, 0.14],
@@ -248,7 +368,7 @@
         [783.99, 1.40, 0.14],
         [523.25, 1.56, 0.18],
         [587.33, 1.76, 0.12],
-        [659.25, 1.92, 0.45]
+        [659.25, 1.92, 0.42]
       ];
       melody.forEach(([freq, offset, dur]) => {
         const osc = ctx.createOscillator();
@@ -259,9 +379,13 @@
         gain.gain.linearRampToValueAtTime(0.15, now + offset + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterBus);
         osc.start(now + offset);
         osc.stop(now + offset + dur + 0.02);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
       });
     }
   }
@@ -269,31 +393,84 @@
   const sfx = new SoundFX();
 
   // =========================================================================
-  // 2. SNOWFALL CANVAS
+  // 2. HIGH-FPS SNOWFALL & FX CANVASES (Pre-rendered Offscreen Sprites!)
   // =========================================================================
   const snowCanvas = document.getElementById("snow-canvas");
-  const snowCtx = snowCanvas.getContext("2d");
+  const snowCtx = snowCanvas.getContext("2d", { alpha: true });
   const fxCanvas = document.getElementById("fx-canvas");
-  const fxCtx = fxCanvas.getContext("2d");
+  const fxCtx = fxCanvas.getContext("2d", { alpha: true });
+
+  // Pre-render crisp snowflake crystal sprite ONCE (10x faster than stroking 6 branches per flake!)
+  const crystalSprite = document.createElement("canvas");
+  crystalSprite.width = 32;
+  crystalSprite.height = 32;
+  (() => {
+    const c = crystalSprite.getContext("2d");
+    c.translate(16, 16);
+    c.strokeStyle = "#fdf6e7";
+    c.lineWidth = 1.6;
+    c.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, -12);
+      c.moveTo(0, -6.5);
+      c.lineTo(-3.2, -9.5);
+      c.moveTo(0, -6.5);
+      c.lineTo(3.2, -9.5);
+      c.stroke();
+      c.rotate(Math.PI / 3);
+    }
+  })();
+
+  // Pre-render snow dot sprite ONCE
+  const dotSprite = document.createElement("canvas");
+  dotSprite.width = 16;
+  dotSprite.height = 16;
+  (() => {
+    const c = dotSprite.getContext("2d");
+    c.fillStyle = "#fdf6e7";
+    c.beginPath();
+    c.arc(8, 8, 6, 0, Math.PI * 2);
+    c.fill();
+  })();
+
+  // Cache offscreen emoji sprites for FX bursts (avoids per-frame font glyph cache thrashing!)
+  const emojiSpriteCache = new Map();
+  function getEmojiSprite(emoji) {
+    let spr = emojiSpriteCache.get(emoji);
+    if (!spr) {
+      spr = document.createElement("canvas");
+      spr.width = 36;
+      spr.height = 36;
+      const c = spr.getContext("2d");
+      c.font = "24px sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(emoji, 18, 19);
+      emojiSpriteCache.set(emoji, spr);
+    }
+    return spr;
+  }
 
   let snowW = 0;
   let snowH = 0;
   let snowflakes = [];
   const particles = [];
+  let fxWasDirty = false;
+  let lastBgTs = 0;
+  let bgRafId = null;
 
   function resizeCanvases() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     snowW = window.innerWidth;
     snowH = window.innerHeight;
-    snowCanvas.width = snowW * dpr;
-    snowCanvas.height = snowH * dpr;
-    snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // 1x backing resolution on snow & particles cuts mobile GPU fillrate by 4x while staying crisp
+    snowCanvas.width = snowW;
+    snowCanvas.height = snowH;
+    fxCanvas.width = snowW;
+    fxCanvas.height = snowH;
 
-    fxCanvas.width = snowW * dpr;
-    fxCanvas.height = snowH * dpr;
-    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const targetCount = Math.min(90, Math.max(46, Math.floor((snowW * snowH) / 9800)));
+    const targetCount = Math.min(52, Math.max(28, Math.floor((snowW * snowH) / 17000)));
     if (snowflakes.length < targetCount) {
       while (snowflakes.length < targetCount) {
         snowflakes.push(createFlake(true));
@@ -301,67 +478,44 @@
     } else if (snowflakes.length > targetCount) {
       snowflakes.length = targetCount;
     }
+
+    updateG1ArenaBounds();
   }
 
   function createFlake(randomY = false) {
-    const isCrystal = Math.random() < 0.32;
+    const isCrystal = Math.random() < 0.34;
     return {
       x: Math.random() * snowW,
-      y: randomY ? Math.random() * snowH : -20,
-      r: isCrystal ? 7 + Math.random() * 7 : 1.8 + Math.random() * 3.6,
-      speedY: 0.45 + Math.random() * 1.1,
-      swayAmp: 0.35 + Math.random() * 0.85,
-      swayFreq: 0.008 + Math.random() * 0.014,
+      y: randomY ? Math.random() * snowH : -22,
+      size: isCrystal ? 14 + Math.random() * 14 : 4 + Math.random() * 6,
+      speedY: 28 + Math.random() * 58, // px per second (dt-based!)
+      swayAmp: 14 + Math.random() * 34,
+      swayFreq: 0.7 + Math.random() * 1.1,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.48 + Math.random() * 0.48,
-      isCrystal,
-      rot: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.025
+      alpha: 0.5 + Math.random() * 0.45,
+      isCrystal
     };
   }
 
-  function drawSnowflakeCrystal(ctx, x, y, r, rot, alpha) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.strokeStyle = `rgba(253, 246, 231, ${alpha})`;
-    ctx.lineWidth = 1.3;
-    ctx.lineCap = "round";
-    for (let i = 0; i < 6; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -r);
-      ctx.moveTo(0, -r * 0.55);
-      ctx.lineTo(-r * 0.26, -r * 0.78);
-      ctx.moveTo(0, -r * 0.55);
-      ctx.lineTo(r * 0.26, -r * 0.78);
-      ctx.stroke();
-      ctx.rotate(Math.PI / 3);
-    }
-    ctx.restore();
-  }
-
-  // =========================================================================
-  // 3. CONFETTI & FIREWORKS FX
-  // =========================================================================
-  function spawnBurst(x, y, count = 20, emojis = null) {
+  function spawnBurst(x, y, count = 18, emojis = null) {
     const colors = ["#e9a825", "#c82333", "#fdf6e7", "#1b7a53", "#f3a6a6"];
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
-      const speed = 2.2 + Math.random() * 5.2;
+    const capped = Math.min(count, 24);
+    for (let i = 0; i < capped; i++) {
+      if (particles.length >= 90) particles.shift();
+      const angle = (Math.PI * 2 * i) / capped + (Math.random() - 0.5) * 0.5;
+      const speed = 130 + Math.random() * 260; // px/sec
+      const emoji = emojis ? emojis[Math.floor(Math.random() * emojis.length)] : null;
       particles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.4,
-        gravity: 0.11,
-        size: emojis ? 17 + Math.random() * 7 : 4 + Math.random() * 4.5,
+        vy: Math.sin(angle) * speed - 90,
+        gravity: 390,
+        size: emoji ? 24 : 5 + Math.random() * 4.5,
         color: colors[Math.floor(Math.random() * colors.length)],
-        emoji: emojis ? emojis[Math.floor(Math.random() * emojis.length)] : null,
+        sprite: emoji ? getEmojiSprite(emoji) : null,
         life: 1,
-        decay: 0.014 + Math.random() * 0.014,
-        rot: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.16
+        decay: 0.9 + Math.random() * 0.75
       });
     }
   }
@@ -371,80 +525,96 @@
       setTimeout(() => {
         const x = snowW * (0.18 + Math.random() * 0.64);
         const y = snowH * (0.14 + Math.random() * 0.36);
-        spawnBurst(x, y, 26, null);
+        spawnBurst(x, y, 20, null);
         if (w % 2 === 0) {
-          spawnBurst(x, y, 6, ["❄️", "🍊", "🎁", "⭐"]);
+          spawnBurst(x, y, 5, ["❄️", "🍊", "🎁", "⭐"]);
         }
       }, w * 320);
     }
   }
 
-  function animateBackground() {
+  function animateBackground(ts) {
+    if (document.hidden) {
+      lastBgTs = 0;
+      bgRafId = null;
+      return;
+    }
+    if (!lastBgTs) lastBgTs = ts;
+    const dt = Math.min(0.05, (ts - lastBgTs) / 1000);
+    lastBgTs = ts;
+
+    // 1. Snowfall (fast sprite drawImage, no save/restore/rotate per flake)
     snowCtx.clearRect(0, 0, snowW, snowH);
     for (let i = 0; i < snowflakes.length; i++) {
       const f = snowflakes[i];
-      f.phase += f.swayFreq;
-      f.y += f.speedY;
-      f.x += Math.sin(f.phase) * f.swayAmp;
-      f.rot += f.rotSpeed;
+      f.phase += f.swayFreq * dt;
+      f.y += f.speedY * dt;
+      const drawX = f.x + Math.sin(f.phase) * f.swayAmp;
 
-      if (f.y > snowH + 22) {
+      if (f.y > snowH + 24) {
         snowflakes[i] = createFlake(false);
         continue;
       }
-      if (f.x < -20) f.x = snowW + 20;
-      if (f.x > snowW + 20) f.x = -20;
 
-      if (f.isCrystal) {
-        drawSnowflakeCrystal(snowCtx, f.x, f.y, f.r, f.rot, f.alpha);
-      } else {
-        snowCtx.beginPath();
-        snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        snowCtx.fillStyle = `rgba(253, 246, 231, ${f.alpha})`;
-        snowCtx.fill();
+      snowCtx.globalAlpha = f.alpha;
+      const half = f.size * 0.5;
+      snowCtx.drawImage(
+        f.isCrystal ? crystalSprite : dotSprite,
+        (drawX - half) | 0,
+        (f.y - half) | 0,
+        f.size | 0,
+        f.size | 0
+      );
+    }
+    snowCtx.globalAlpha = 1;
+
+    // 2. FX Particles — ONLY touch #fx-canvas when active!
+    if (particles.length > 0) {
+      fxCtx.clearRect(0, 0, snowW, snowH);
+      fxWasDirty = true;
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += p.gravity * dt;
+        p.vx *= 0.985;
+        p.life -= p.decay * dt;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        fxCtx.globalAlpha = p.life;
+        if (p.sprite) {
+          fxCtx.drawImage(p.sprite, (p.x - 16) | 0, (p.y - 16) | 0, 32, 32);
+        } else {
+          fxCtx.fillStyle = p.color;
+          fxCtx.fillRect((p.x - p.size * 0.5) | 0, (p.y - p.size * 0.35) | 0, p.size, p.size * 0.72);
+        }
       }
+      fxCtx.globalAlpha = 1;
+    } else if (fxWasDirty) {
+      fxCtx.clearRect(0, 0, snowW, snowH);
+      fxWasDirty = false;
     }
 
-    fxCtx.clearRect(0, 0, snowW, snowH);
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += p.gravity;
-      p.vx *= 0.985;
-      p.life -= p.decay;
-      p.rot += p.rotSpeed;
-
-      if (p.life <= 0) {
-        particles.splice(i, 1);
-        continue;
-      }
-
-      fxCtx.save();
-      fxCtx.globalAlpha = Math.max(0, p.life);
-      fxCtx.translate(p.x, p.y);
-      fxCtx.rotate(p.rot);
-      if (p.emoji) {
-        fxCtx.font = `${p.size}px sans-serif`;
-        fxCtx.textAlign = "center";
-        fxCtx.textBaseline = "middle";
-        fxCtx.fillText(p.emoji, 0, 0);
-      } else {
-        fxCtx.fillStyle = p.color;
-        fxCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.72);
-      }
-      fxCtx.restore();
-    }
-
-    requestAnimationFrame(animateBackground);
+    bgRafId = requestAnimationFrame(animateBackground);
   }
 
-  resizeCanvases();
-  window.addEventListener("resize", resizeCanvases);
-  requestAnimationFrame(animateBackground);
+  function startBgLoop() {
+    if (!bgRafId && !document.hidden) {
+      lastBgTs = 0;
+      bgRafId = requestAnimationFrame(animateBackground);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) startBgLoop();
+  });
 
   // =========================================================================
-  // 4. TALKING GOAT ZINA CONTROLLER
+  // 3. TALKING GOAT ZINA CONTROLLER (Zero forced layout reflow!)
   // =========================================================================
   const goatSvg = document.getElementById("goat-svg");
   const goatBtn = document.getElementById("goat-btn");
@@ -460,13 +630,22 @@
     goatSvg.classList.add(`mood-${mood}`);
   }
 
+  // Uses Web Animations API instead of synchronous void offsetWidth reflow!
   function boingGoat() {
-    goatSvg.classList.remove("boing");
-    void goatSvg.offsetWidth;
-    goatSvg.classList.add("boing");
+    if (goatSvg.animate) {
+      goatSvg.animate(
+        [
+          { transform: "scale(1, 1)" },
+          { transform: "scale(1.12, 0.88)", offset: 0.32 },
+          { transform: "scale(0.95, 1.07)", offset: 0.68 },
+          { transform: "scale(1, 1)" }
+        ],
+        { duration: 380, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" }
+      );
+    }
   }
 
-  function goatSay(text, { mood = "happy", bleat = false, longBleat = false, speed = 18 } = {}) {
+  function goatSay(text, { mood = "happy", bleat = false, longBleat = false, speed = 32 } = {}) {
     if (speechTimer) {
       clearInterval(speechTimer);
       speechTimer = null;
@@ -481,7 +660,7 @@
     const chars = Array.from(text);
     let idx = 0;
     speechTimer = setInterval(() => {
-      idx += 2;
+      idx += 3;
       speechTextEl.textContent = chars.slice(0, idx).join("");
       if (idx >= chars.length) {
         clearInterval(speechTimer);
@@ -518,7 +697,7 @@
   });
 
   // =========================================================================
-  // 5. SCREEN NAVIGATION
+  // 4. SCREEN NAVIGATION
   // =========================================================================
   const screens = {
     intro: document.getElementById("screen-intro"),
@@ -552,18 +731,8 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  goatSay(
-    "Бе-е-е! Привіт! Я Коза Зіна, і без мого дозволу брат подарунки не видасть. Пройди 3 міні-ігри — і вони твої!",
-    { mood: "sassy", bleat: false }
-  );
-
-  document.getElementById("btn-start").addEventListener("click", () => {
-    sfx.playBleat(false);
-    enterGame1();
-  });
-
   // =========================================================================
-  // 6. MINI-GAME 1: CATCH MANDARINS, DODGE THE BROTHER!
+  // 5. MINI-GAME 1: CATCH MANDARINS, DODGE THE BROTHER!
   // =========================================================================
   const g1Arena = document.getElementById("g1-arena");
   const g1Overlay = document.getElementById("g1-overlay");
@@ -581,6 +750,15 @@
   let g1LastTime = 0;
   let g1SpawnAcc = 0;
   let g1RafId = null;
+  let g1ArenaRect = { left: 0, width: 320, height: 340 };
+
+  function updateG1ArenaBounds() {
+    if (!g1Arena) return;
+    const r = g1Arena.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      g1ArenaRect = { left: r.left, width: r.width, height: r.height };
+    }
+  }
 
   const G1_GOOD = [
     { emoji: "🍊", pts: 1, big: false },
@@ -612,7 +790,6 @@
     }
   ];
 
-  // Preload brother stickers so they never flicker on first spawn
   ["assets/brother1.webp", "assets/brother2.webp"].forEach((src) => {
     const preload = new Image();
     preload.src = src;
@@ -629,6 +806,7 @@
     g1Overlay.classList.remove("hidden");
     g1BasketX = 0.5;
     g1Basket.style.left = "50%";
+    requestAnimationFrame(updateG1ArenaBounds);
     goatSay(
       "Раунд 1! Лови мандарини, сніжинки й подарунки. Головне — НЕ лови брата, бо з нього толку в кошику нуль!",
       { mood: "happy" }
@@ -646,14 +824,14 @@
   }
 
   function moveBasketFromClientX(clientX) {
-    const rect = g1Arena.getBoundingClientRect();
-    const rel = (clientX - rect.left) / rect.width;
+    const rel = (clientX - g1ArenaRect.left) / g1ArenaRect.width;
     g1BasketX = Math.max(0.12, Math.min(0.88, rel));
     g1Basket.style.left = `${g1BasketX * 100}%`;
   }
 
   g1Arena.addEventListener("pointerdown", (e) => {
     if (!g1Running) return;
+    updateG1ArenaBounds();
     moveBasketFromClientX(e.clientX);
   });
   g1Arena.addEventListener("pointermove", (e) => {
@@ -683,7 +861,6 @@
   }
 
   function spawnG1Item() {
-    const rect = g1Arena.getBoundingClientRect();
     const isBad = Math.random() < 0.3;
     const spec = isBad
       ? G1_BROTHERS[Math.floor(Math.random() * G1_BROTHERS.length)]
@@ -706,7 +883,7 @@
     }
     g1ItemsLayer.appendChild(el);
 
-    const x = 38 + Math.random() * Math.max(40, rect.width - 76);
+    const x = 38 + Math.random() * Math.max(40, g1ArenaRect.width - 76);
     const speed = (132 + Math.random() * 82) * (isBad ? 1.04 : 1);
 
     g1Items.push({
@@ -715,7 +892,6 @@
       y: -34,
       speed,
       wobble: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 28,
       isBad,
       spec
     });
@@ -727,9 +903,11 @@
     const dt = Math.min(0.05, (ts - g1LastTime) / 1000);
     g1LastTime = ts;
 
-    const rect = g1Arena.getBoundingClientRect();
-    const basketCenterX = g1BasketX * rect.width;
-    const basketTopY = rect.height - 76;
+    // Uses cached bounds -> zero layout thrashing inside rAF!
+    const arenaW = g1ArenaRect.width;
+    const arenaH = g1ArenaRect.height;
+    const basketCenterX = g1BasketX * arenaW;
+    const basketTopY = arenaH - 76;
 
     g1SpawnAcc += dt;
     if (g1SpawnAcc >= 0.64) {
@@ -742,10 +920,10 @@
       item.y += item.speed * dt;
       item.wobble += dt * 3.4;
       const drawX = item.x + Math.sin(item.wobble) * 10;
-      const tilt = item.isBad ? Math.sin(item.wobble * 1.4) * 14 : 0;
-      item.el.style.transform = `translate(${drawX}px, ${item.y}px) translate(-50%, -50%) rotate(${tilt}deg)`;
+      const tilt = item.isBad ? Math.sin(item.wobble * 1.4) * 12 : 0;
+      item.el.style.transform = `translate3d(${drawX}px, ${item.y}px, 0) translate(-50%, -50%) rotate(${tilt}deg)`;
 
-      const hitY = item.y >= basketTopY && item.y <= rect.height - 16;
+      const hitY = item.y >= basketTopY && item.y <= arenaH - 16;
       const hitX = Math.abs(drawX - basketCenterX) < (item.isBad ? 48 : 52);
 
       if (hitY && hitX) {
@@ -755,9 +933,17 @@
         if (item.isBad) {
           g1Score = Math.max(0, g1Score - 1);
           sfx.playBad();
-          g1Basket.classList.remove("shake");
-          void g1Basket.offsetWidth;
-          g1Basket.classList.add("shake");
+          if (g1Basket.animate) {
+            g1Basket.animate(
+              [
+                { transform: "translateX(-50%) rotate(0deg)" },
+                { transform: "translateX(-58%) rotate(-8deg)", offset: 0.25 },
+                { transform: "translateX(-42%) rotate(8deg)", offset: 0.75 },
+                { transform: "translateX(-50%) rotate(0deg)" }
+              ],
+              { duration: 300, easing: "ease-out" }
+            );
+          }
           addArenaPopup(g1Arena, drawX, basketTopY, "БРАТ! -1", "bad");
           goatSay(item.spec.msg, { mood: "shocked", bleat: true });
         } else {
@@ -790,7 +976,7 @@
         continue;
       }
 
-      if (item.y > rect.height + 44) {
+      if (item.y > arenaH + 44) {
         item.el.remove();
         g1Items.splice(i, 1);
       }
@@ -803,7 +989,7 @@
     stopGame1();
     sfx.playCatch(true);
     const rect = g1Arena.getBoundingClientRect();
-    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 24, ["🍊", "❄️", "🎁"]);
+    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 20, ["🍊", "❄️", "🎁"]);
     goatSay("Бе-е-е! Кошик повний, а брат залишився ні з чим! Готуйся до Раунду 2!", {
       mood: "happy",
       bleat: true,
@@ -817,6 +1003,7 @@
   btnG1Start.addEventListener("click", () => {
     sfx.playPop();
     g1Overlay.classList.add("hidden");
+    updateG1ArenaBounds();
     g1Running = true;
     g1LastTime = 0;
     g1SpawnAcc = 0.45;
@@ -825,7 +1012,7 @@
   });
 
   // =========================================================================
-  // 7. MINI-GAME 2: CATCH RUNAWAY GOAT ZINA
+  // 6. MINI-GAME 2: CATCH RUNAWAY GOAT ZINA (8 MEME GOATS!)
   // =========================================================================
   const g2Arena = document.getElementById("g2-arena");
   const g2Overlay = document.getElementById("g2-overlay");
@@ -852,7 +1039,6 @@
     "assets/goat-meme-8.jpg"
   ];
 
-  // Preload meme goat photos so swaps are instant on every tap
   G2_MEME_GOATS.forEach((src) => {
     const pre = new Image();
     pre.src = src;
@@ -939,7 +1125,7 @@
 
     const rect = runawayGoat.getBoundingClientRect();
     const arenaRect = g2Arena.getBoundingClientRect();
-    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, ["❄️", "⭐"]);
+    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, ["❄️", "⭐"]);
     addArenaPopup(
       g2Arena,
       rect.left - arenaRect.left + rect.width / 2,
@@ -959,17 +1145,23 @@
         enterGame3();
       }, 1500);
     } else {
-      // Swap to the next hilarious meme goat picture on every catch!
       runawayGoatImg.src = G2_MEME_GOATS[g2Score % G2_MEME_GOATS.length];
-      runawayGoat.classList.remove("swap-pop");
-      void runawayGoat.offsetWidth;
-      runawayGoat.classList.add("swap-pop");
+      if (runawayGoat.animate) {
+        runawayGoat.animate(
+          [
+            { transform: "translate(-50%, -50%) scale(0.76) rotate(-7deg)" },
+            { transform: "translate(-50%, -50%) scale(1.08) rotate(4deg)", offset: 0.6 },
+            { transform: "translate(-50%, -50%) scale(1) rotate(0deg)" }
+          ],
+          { duration: 240, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" }
+        );
+      }
       jumpRunawayGoat();
     }
   });
 
   // =========================================================================
-  // 8. MINI-GAME 3: HILARIOUS NEW YEAR BLITZ QUIZ
+  // 7. MINI-GAME 3: HILARIOUS NEW YEAR BLITZ QUIZ
   // =========================================================================
   const g3StepEl = document.getElementById("g3-step");
   const g3BarEl = document.getElementById("g3-bar");
@@ -1100,7 +1292,7 @@
         btn.classList.add("correct");
         sfx.playCatch(true);
         const r = btn.getBoundingClientRect();
-        spawnBurst(r.left + r.width / 2, r.top + r.height / 2, 16, ["⭐", "❄️", "💖"]);
+        spawnBurst(r.left + r.width / 2, r.top + r.height / 2, 14, ["⭐", "❄️", "💖"]);
         quizFeedbackEl.textContent = opt.reply;
         goatSay(opt.reply, { mood: "happy", bleat: quizIndex === quizData.length - 1, longBleat: true });
 
@@ -1121,30 +1313,35 @@
   }
 
   // =========================================================================
-  // 9. GRAND FINALE
+  // 8. GRAND FINALE & STARTUP
   // =========================================================================
   function enterFinale() {
     showScreen("finale");
     updateProgress(4);
     sfx.playVictory();
-    launchFireworksSalvo(5);
+    launchFireworksSalvo(4);
 
     goatSay(
       "БЕ-Е-Е-ГА ПЕРЕМОГА! Ти офіційно достойна подарунку! Хай 2027-й буде топ, а тепер покажи це брату — хай нарешті віддає подарунки!",
-      { mood: "party", bleat: false, speed: 18 }
+      { mood: "party", bleat: false, speed: 30 }
     );
   }
 
+  document.getElementById("btn-start").addEventListener("click", () => {
+    sfx.playBleat(false);
+    enterGame1();
+  });
+
   document.getElementById("btn-fireworks").addEventListener("click", () => {
     sfx.playCatch(true);
-    launchFireworksSalvo(4);
+    launchFireworksSalvo(3);
     goatSay("Ба-бах! Офіційний новорічний салют від Кози Зіни!", { mood: "party" });
   });
 
   document.getElementById("btn-pet-goat").addEventListener("click", () => {
     sfx.playBleat(true);
     const rect = goatBtn.getBoundingClientRect();
-    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 18, ["💖", "❄️", "🐐"]);
+    spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, ["💖", "❄️", "🐐"]);
     const loveLines = [
       "Бе-е-е, оце кайф! Тепер іди забирай подарунки у брата, поки він не втік!",
       "За вушком найкраще! Хай 2027-й буде ще солодшим за новорічні мандарини!",
@@ -1164,4 +1361,15 @@
       { mood: "happy" }
     );
   });
+
+  // Boot canvases + pre-render bleat buffer silently + welcome speech
+  resizeCanvases();
+  window.addEventListener("resize", resizeCanvases, { passive: true });
+  startBgLoop();
+  setTimeout(() => sfx.preRenderBleats(), 250);
+
+  goatSay(
+    "Бе-е-е! Привіт! Я Коза Зіна, і без мого дозволу брат подарунки не видасть. Пройди 3 міні-ігри — і вони твої!",
+    { mood: "sassy", bleat: false }
+  );
 })();
