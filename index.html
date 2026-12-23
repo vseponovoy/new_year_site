@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#123728">
+  <title>Коза Зіна 2027 — Новорічна перевірка для сестри</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&family=Caveat:wght@700&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Snowfall & Celebration Canvases -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Retro Festive Paper Flags Garland -->
+  <div class="bunting" aria-hidden="true">
+    <span class="flag f-red"></span>
+    <span class="flag f-cream"></span>
+    <span class="flag f-gold"></span>
+    <span class="flag f-green"></span>
+    <span class="flag f-red"></span>
+    <span class="flag f-cream"></span>
+    <span class="flag f-gold"></span>
+    <span class="flag f-green"></span>
+    <span class="flag f-red"></span>
+    <span class="flag f-cream"></span>
+    <span class="flag f-gold"></span>
+    <span class="flag f-red"></span>
+  </div>
+
+  <!-- Top Utility Header -->
+  <header class="top-bar">
+    <div class="postage-tag">
+      <span class="postage-dot"></span>
+      ЗИМА 2027 • РІК КОЗИ
+    </div>
+    <div class="top-controls">
+      <div class="stamp-steps" id="progress-dots" aria-label="Пройдені випробування">
+        <span class="step-box" data-step="1" title="Раунд 1">1</span>
+        <span class="step-box" data-step="2" title="Раунд 2">2</span>
+        <span class="step-box" data-step="3" title="Раунд 3">3</span>
+      </div>
+      <button id="sound-toggle" class="sound-btn" type="button" aria-label="Звук" title="Увімкнути або вимкнути звук">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- Persistent Talking Goat Companion -->
+    <section class="goat-stage" id="goat-stage">
+      <button type="button" class="goat-avatar-btn" id="goat-btn" aria-label="Тицьнути Козу Зіну">
+        <!-- Hand-inked Comic New Year Goat SVG -->
+        <svg id="goat-svg" class="goat-svg mood-happy" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Новорічна Коза Зіна">
+          <!-- Warm comic circle backdrop -->
+          <circle cx="110" cy="118" r="90" fill="#f7e4b4" stroke="#1e1a16" stroke-width="4.5"/>
+          <circle cx="110" cy="118" r="82" fill="none" stroke="#c82333" stroke-width="2" stroke-dasharray="6 5" opacity="0.55"/>
+
+          <!-- Floppy Ears -->
+          <g class="goat-ear ear-left">
+            <path d="M72 104 C44 96, 26 108, 30 120 C36 130, 56 126, 72 116 Z" fill="#fffaf0" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M64 109 C48 106, 38 112, 41 117 C45 121, 56 118, 65 113 Z" fill="#f3a6a6"/>
+          </g>
+          <g class="goat-ear ear-right">
+            <path d="M148 104 C176 96, 194 108, 190 120 C184 130, 164 126, 148 116 Z" fill="#fffaf0" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M156 109 C172 106, 182 112, 179 117 C175 121, 164 118, 155 113 Z" fill="#f3a6a6"/>
+          </g>
+
+          <!-- Quirky curved Horns -->
+          <g class="goat-horns">
+            <path d="M84 76 C74 44, 52 36, 42 49 C56 52, 65 65, 72 82 Z" fill="#d49b54" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M136 76 C146 44, 168 36, 178 49 C164 52, 155 65, 148 82 Z" fill="#d49b54" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <!-- Little tinsel string on horns -->
+            <path d="M54 50 Q110 71 166 50" fill="none" stroke="#1e1a16" stroke-width="2.5"/>
+            <circle class="horn-light hl1" cx="63" cy="54" r="4.5" fill="#c82333" stroke="#1e1a16" stroke-width="1.8"/>
+            <circle class="horn-light hl2" cx="89" cy="60" r="4.5" fill="#e9a825" stroke="#1e1a16" stroke-width="1.8"/>
+            <circle class="horn-light hl3" cx="131" cy="60" r="4.5" fill="#1b7a53" stroke="#1e1a16" stroke-width="1.8"/>
+            <circle class="horn-light hl4" cx="157" cy="54" r="4.5" fill="#c82333" stroke="#1e1a16" stroke-width="1.8"/>
+          </g>
+
+          <!-- Neck & Knitted Sweater Collar -->
+          <path d="M74 164 C64 182, 62 198, 68 206 L152 206 C158 198, 156 182, 146 164 Z" fill="#fffaf0" stroke="#1e1a16" stroke-width="4"/>
+
+          <!-- Red Striped Scarf -->
+          <g class="goat-scarf">
+            <rect x="66" y="164" width="88" height="22" rx="9" fill="#c82333" stroke="#1e1a16" stroke-width="4"/>
+            <path d="M80 165 L86 185 M102 165 L108 185 M124 165 L130 185 M142 165 L147 185" stroke="#f7e4b4" stroke-width="4" stroke-linecap="round"/>
+            <path d="M126 182 L144 182 L150 207 L129 208 Z" fill="#c82333" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <line x1="129" y1="198" x2="147" y2="197" stroke="#f7e4b4" stroke-width="4"/>
+          </g>
+
+          <!-- Scruffy Goatee Beard -->
+          <path class="goat-beard" d="M97 166 C94 182, 102 191, 110 198 C118 191, 126 182, 123 166 Z" fill="#e6dcc6" stroke="#1e1a16" stroke-width="3.5" stroke-linejoin="round"/>
+
+          <!-- Head -->
+          <path d="M68 96 C68 68, 152 68, 152 96 C155 124, 146 166, 110 172 C74 166, 65 124, 68 96 Z" fill="#fffaf0" stroke="#1e1a16" stroke-width="4"/>
+
+          <!-- Funny Bangs / Wool Tuft -->
+          <path d="M92 75 C97 62, 110 61, 114 71 C120 62, 132 66, 129 77 C118 82, 101 82, 92 75 Z" fill="#fffaf0" stroke="#1e1a16" stroke-width="3.5" stroke-linejoin="round"/>
+
+          <!-- Cheek blush -->
+          <ellipse cx="81" cy="134" rx="9" ry="5.5" fill="#ef8a8a" opacity="0.65"/>
+          <ellipse cx="139" cy="134" rx="9" ry="5.5" fill="#ef8a8a" opacity="0.65"/>
+
+          <!-- Goofy Goat Eyes (iconic rectangular horizontal pupils!) -->
+          <g class="goat-eyes-normal">
+            <g class="eye-blink">
+              <circle cx="90" cy="112" r="11" fill="#ffffff" stroke="#1e1a16" stroke-width="3.5"/>
+              <rect x="84.5" y="109.5" width="11" height="5" rx="2" fill="#1e1a16"/>
+              <circle cx="93" cy="107.5" r="2" fill="#ffffff"/>
+
+              <circle cx="130" cy="112" r="11" fill="#ffffff" stroke="#1e1a16" stroke-width="3.5"/>
+              <rect x="124.5" y="109.5" width="11" height="5" rx="2" fill="#1e1a16"/>
+              <circle cx="133" cy="107.5" r="2" fill="#ffffff"/>
+            </g>
+            <path class="brow brow-left" d="M78 97 Q89 91 99 97" fill="none" stroke="#1e1a16" stroke-width="3.5" stroke-linecap="round"/>
+            <path class="brow brow-right" d="M121 97 Q131 91 142 97" fill="none" stroke="#1e1a16" stroke-width="3.5" stroke-linecap="round"/>
+          </g>
+
+          <!-- Cool Party Shades (finale) -->
+          <g class="goat-shades">
+            <rect x="72" y="101" width="34" height="22" rx="4" fill="#1e1a16" stroke="#e9a825" stroke-width="3.5"/>
+            <rect x="114" y="101" width="34" height="22" rx="4" fill="#1e1a16" stroke="#e9a825" stroke-width="3.5"/>
+            <line x1="106" y1="110" x2="114" y2="110" stroke="#e9a825" stroke-width="3.5"/>
+            <line x1="78" y1="107" x2="88" y2="117" stroke="#fffaf0" stroke-width="2.5" opacity="0.65" stroke-linecap="round"/>
+            <line x1="120" y1="107" x2="130" y2="117" stroke="#fffaf0" stroke-width="2.5" opacity="0.65" stroke-linecap="round"/>
+          </g>
+
+          <!-- Snout -->
+          <ellipse cx="110" cy="139" rx="18" ry="11.5" fill="#f7d1d1" stroke="#1e1a16" stroke-width="3"/>
+          <path d="M101 136 Q104 140 107 136 M113 136 Q116 140 119 136" fill="none" stroke="#1e1a16" stroke-width="3" stroke-linecap="round"/>
+
+          <!-- Mouth -->
+          <g class="goat-mouth-group">
+            <path class="mouth-smile" d="M97 152 Q110 163 123 152" fill="none" stroke="#1e1a16" stroke-width="3.5" stroke-linecap="round"/>
+            <ellipse class="mouth-open" cx="110" cy="156" rx="10" ry="8.5" fill="#b81d2c" stroke="#1e1a16" stroke-width="3.5"/>
+            <ellipse class="mouth-tongue" cx="110" cy="160" rx="6" ry="3.5" fill="#f3a6a6"/>
+          </g>
+
+          <!-- Santa Hat -->
+          <g class="goat-hat">
+            <path d="M74 78 C84 26, 134 18, 166 56 C150 56, 138 62, 136 76 Z" fill="#c82333" stroke="#1e1a16" stroke-width="4" stroke-linejoin="round"/>
+            <rect x="68" y="68" width="84" height="16" rx="7" fill="#fffaf0" stroke="#1e1a16" stroke-width="3.5"/>
+            <circle class="hat-pom" cx="169" cy="57" r="11" fill="#fffaf0" stroke="#1e1a16" stroke-width="3.5"/>
+          </g>
+
+          <!-- Paper Crown (finale) -->
+          <g class="goat-crown">
+            <path d="M88 30 L94 12 L106 24 L110 8 L114 24 L126 12 L132 30 Z" fill="#e9a825" stroke="#1e1a16" stroke-width="3" stroke-linejoin="round"/>
+          </g>
+        </svg>
+        <span class="tap-hint">тицьни Зіну!</span>
+      </button>
+
+      <!-- Comic Speech Bubble -->
+      <div class="speech-bubble" id="speech-bubble" aria-live="polite">
+        <div class="speaker-tag">Коза Зіна • головна по 2027</div>
+        <p class="speech-text" id="speech-text"></p>
+      </div>
+    </section>
+
+    <!-- Screens -->
+    <section class="screen-container">
+      <!-- SCREEN 0: INTRO -->
+      <div class="screen active" id="screen-intro">
+        <div class="postcard intro-card">
+          <div class="tape-strip" aria-hidden="true"></div>
+          <div class="stamp-corner">2027<br>Н.Р.</div>
+          <p class="kicker">Секретна листівка для сестри</p>
+          <h1 class="main-title">Сувора новорічна перевірка від Кози Зіни</h1>
+          <p class="subtitle">
+            Просто так подарунки у 2027-му не видаються. Спершу доведи Зіні, що ти в формі після мандаринів:
+          </p>
+
+          <ol class="mission-list">
+            <li><strong>Раунд 1:</strong> Налови мандаринів і вбережи кошик від брата</li>
+            <li><strong>Раунд 2:</strong> Спіймай Козу Зіну в заметах</li>
+            <li><strong>Раунд 3:</strong> Пройди чесний новорічний бліц</li>
+          </ol>
+
+          <button type="button" class="btn btn-red btn-big" id="btn-start">
+            Поїхали! Пройти перевірку
+          </button>
+          <p class="tiny-note">Увімкни звук — Зіна реально вміє <span class="nowrap">бекати!</span></p>
+        </div>
+      </div>
+
+      <!-- SCREEN 1: CATCH GAME -->
+      <div class="screen" id="screen-game1">
+        <div class="postcard game-card">
+          <div class="game-header">
+            <div class="round-row">
+              <span class="round-tag">Раунд 1 / 3</span>
+              <span class="score-pill">У кошику: <strong id="g1-score">0</strong> / 12</span>
+            </div>
+            <h2 class="game-title">Мандарини — так, брат — ні!</h2>
+            <div class="progress-track">
+              <div class="progress-fill" id="g1-bar"></div>
+            </div>
+          </div>
+
+          <div class="game1-arena" id="g1-arena">
+            <div class="arena-instructions" id="g1-overlay">
+              <p class="inst-good">Лови смачне: <span>🍊 🎁 ❄️ 🍪</span></p>
+              <div class="avoid-brother-box">
+                <div class="avoid-pics">
+                  <img src="assets/brother1.webp" alt="Брат 1" class="mini-brother-pic">
+                  <img src="assets/brother2.webp" alt="Брат 2" class="mini-brother-pic">
+                </div>
+                <p class="inst-bad"><strong>НЕ ЛОВИ БРАТА!</strong><br>Він з'їсть усі мандарини (-1 бал)</p>
+              </div>
+              <p class="control-hint">Води пальцем (або мишкою) по сніжному полю</p>
+              <button type="button" class="btn btn-red" id="btn-g1-start">Хапай кошик!</button>
+            </div>
+            <div class="falling-layer" id="g1-items"></div>
+            <div class="basket" id="g1-basket" aria-label="Кошик">
+              <span class="basket-icon">🧺</span>
+              <span class="basket-label">КОШИК</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: CATCH THE RUNAWAY GOAT -->
+      <div class="screen" id="screen-game2">
+        <div class="postcard game-card">
+          <div class="game-header">
+            <div class="round-row">
+              <span class="round-tag">Раунд 2 / 3</span>
+              <span class="score-pill">Спіймано: <strong id="g2-score">0</strong> / 8</span>
+            </div>
+            <h2 class="game-title">Злови Козу Зіну в заметах!</h2>
+            <div class="progress-track">
+              <div class="progress-fill" id="g2-bar"></div>
+            </div>
+          </div>
+
+          <div class="game2-arena" id="g2-arena">
+            <div class="arena-instructions" id="g2-overlay">
+              <p class="inst-good">Зіна випила какао і почала гасати по снігу!</p>
+              <p class="control-hint">Встигни тицьнути по ній <strong>8 разів</strong></p>
+              <button type="button" class="btn btn-red" id="btn-g2-start">Почати полювання!</button>
+            </div>
+            <div class="snow-drifts" aria-hidden="true"></div>
+            <button type="button" class="runaway-goat hidden" id="runaway-goat" aria-label="Спіймати Козу Зіну">
+              <span class="runaway-bubble" id="runaway-taunt">Бе-е-е!</span>
+              <img src="assets/goat-meme-1.jpg" alt="Кумедна мемна коза" class="runaway-meme-img" id="runaway-goat-img">
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 3: QUIZ -->
+      <div class="screen" id="screen-game3">
+        <div class="postcard game-card">
+          <div class="game-header">
+            <div class="round-row">
+              <span class="round-tag">Фінальний Раунд 3 / 3</span>
+              <span class="score-pill">Питання: <strong id="g3-step">1</strong> / 3</span>
+            </div>
+            <h2 class="game-title">Козячий бліц на чесність</h2>
+            <div class="progress-track">
+              <div class="progress-fill" id="g3-bar"></div>
+            </div>
+          </div>
+
+          <div class="quiz-box" id="quiz-box">
+            <h3 class="quiz-question" id="quiz-question"></h3>
+            <div class="quiz-options" id="quiz-options"></div>
+            <p class="quiz-feedback" id="quiz-feedback"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 4: GRAND FINALE -->
+      <div class="screen" id="screen-finale">
+        <div class="postcard finale-card">
+          <div class="rubber-stamp">ДОСТОЙНА ПОДАРУНКУ!</div>
+          <p class="finale-handwritten">З прийдешнім 2027 роком!</p>
+          <h1 class="finale-title">Іспит Кози Зіни складено на 12 з 10!</h1>
+
+          <div class="wish-letter">
+            <p>
+              Навіть коли з неба сипався брат, ти не розгубилась — оце сталеві нерви й справжня сестринська витримка!
+            </p>
+            <p>
+              Бажаю, щоб <strong>2027 рік став для тебе найкращим роком</strong>: щоб грошей завжди вистачало на всі раптові <em>«ой, мені це терміново треба»</em>, щоб ти висипалась навіть у понеділок, а всі проблеми обходили тебе стороною так само спритно, як ти обходила брата в кошику!
+            </p>
+            <p>
+              Нехай збувається все задумане — від найшаленіших мрій до смачненького о 23:47. Залишайся такою ж крутою, яскравою і найкращою сестрою! 🎄❄️
+            </p>
+          </div>
+
+          <div class="brother-summons">
+            <div class="summons-header">
+              <span>📜 ОФІЦІЙНА ПОВІСТКА ДЛЯ БРАТА №2027</span>
+            </div>
+            <div class="summons-body">
+              <img src="assets/brother2.webp" alt="Брат" class="summons-brother-img">
+              <div class="summons-copy">
+                <p class="order-text">
+                  Негайно покажи цей екран брату і скажи, щоб він <strong>НАРЕШТІ ВІДДАВ ПОДАРУНКИ!</strong>
+                </p>
+                <p class="order-joke">
+                  Без отих «пізніше», «я ще не запакував» і «зараз принесу». Коза Зіна все контролює!
+                </p>
+              </div>
+            </div>
+            <div class="order-sign">Завірено копитом Кози Зіни ✓</div>
+          </div>
+
+          <div class="finale-actions">
+            <button type="button" class="btn btn-gold" id="btn-fireworks">
+              🎆 Ще салют!
+            </button>
+            <button type="button" class="btn btn-green" id="btn-pet-goat">
+              🐐 Почухати Зіну
+            </button>
+          </div>
+          <button type="button" class="btn btn-paper" id="btn-replay">
+            ↺ Пройти перевірку ще раз
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
